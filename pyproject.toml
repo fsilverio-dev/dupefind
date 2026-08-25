@@ -5,15 +5,25 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dupefind"
 version = "0.1.0"
-description = "A read-only terminal duplicate-file finder"
+description = "Read-only terminal duplicate-file finder with staged hashing, reports, and interactive navigation"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 readme = "README.md"
 authors = [{name = "fsilverio-dev"}]
-keywords = ["duplicate-files", "filesystem", "sha256", "cli", "disk-usage"]
+keywords = [
+  "duplicate-files",
+  "duplicate-finder",
+  "filesystem",
+  "sha256",
+  "cli",
+  "terminal",
+  "disk-usage",
+  "file-management",
+]
 classifiers = [
-  "Development Status :: 3 - Alpha",
+  "Development Status :: 4 - Beta",
   "Intended Audience :: End Users/Desktop",
+  "Intended Audience :: Developers",
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
@@ -23,12 +33,14 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Topic :: System :: Filesystems",
+  "Topic :: Utilities",
 ]
 
 [project.urls]
 Homepage = "https://github.com/fsilverio-dev/dupefind"
 Repository = "https://github.com/fsilverio-dev/dupefind"
 Issues = "https://github.com/fsilverio-dev/dupefind/issues"
+Changelog = "https://github.com/fsilverio-dev/dupefind/blob/main/CHANGELOG.md"
 
 [project.scripts]
 dupefind = "dupefind.cli:main"

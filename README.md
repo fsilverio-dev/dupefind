@@ -1,106 +1,150 @@
 # DupeFind
 
-DupeFind is a reliable Python terminal application for finding files with
-identical content across SSDs, HDDs, external drives, and directories. It is
-designed to make duplicate-file review clear and safe: it finds and displays
-matches; you decide what, if anything, to remove manually.
+[![Tests](https://github.com/fsilverio-dev/dupefind/actions/workflows/tests.yml/badge.svg)](https://github.com/fsilverio-dev/dupefind/actions/workflows/tests.yml)
 
-## Read-only by design
+**DupeFind** is a read-only Python terminal utility for finding files with identical content across SSDs, HDDs, external drives, and directories.
 
-DupeFind never deletes, moves, renames, overwrites, hard-links, or changes the
-timestamps of scanned files. There is no deletion command. Scan reports are
-new files explicitly requested by the reporting workflow and are never
-overwritten.
+It is intentionally conservative: DupeFind identifies duplicates, ranks them by useful cleanup value, generates reviewable reports, and can reveal files in the system file manager. **It never deletes, moves, renames, overwrites, hard-links, or changes scanned files.** You remain in control of cleanup.
 
-## How matching works
+## Why DupeFind
 
-Duplicate identity is based only on file content, never filenames, extensions,
-or timestamps. To avoid unnecessary disk reads, DupeFind uses a staged
-pipeline:
+Duplicate-file cleanup becomes risky once backups overlap, filenames change, or the same file exists three, four, or more times. DupeFind compares content rather than names and presents every confirmed copy together with its path, timestamps, size, and reclaimable-space estimate.
 
-```text
-exact size → sample SHA-256 → full SHA-256 → confirmed duplicate groups
-```
+A real-world acceptance scan used during development indexed **293.0 GB**, fully verified **111.2 GB** of candidate content, and found **416 duplicate groups / 1,494 duplicate files**, representing **72.2 GB of potentially reclaimable storage** with a `10MB` minimum-size filter.
 
-Only same-size files reach the sample stage, and only matching samples receive
-a buffered full SHA-256 verification. Files are read in chunks rather than
-loaded into memory. Directory symlinks are not followed, and permission,
-disappearing-file, and external-drive errors are reported without aborting the
-whole scan.
+## Features
 
-## Installation
+- Content-based duplicate detection; filenames and extensions do not need to match.
+- Handles duplicate groups of any size: pairs, triples, six copies, or more.
+- Efficient staged matching: exact size → sample SHA-256 → full SHA-256.
+- Chunked hashing so large files are never loaded fully into memory.
+- Live three-phase terminal progress with elapsed time.
+- Final timing breakdown for discovery, candidate checking, full verification, and total runtime.
+- Automatic human-readable TXT report after each successful scan.
+- Optional CSV and JSON exports.
+- Sorting by reclaimable space, size, creation time, or modification time.
+- Minimum-size and directory-exclusion filters.
+- Interactive terminal navigation after a scan.
+- Reveal the selected duplicate in Explorer/Finder or open its containing folder.
+- Open all unique folders represented by a duplicate group, with confirmation for large groups.
+- Graceful handling of inaccessible, disappearing, Unicode, and broken-path cases.
+- Directory symlinks are not followed by default.
+- Cross-platform application logic for Windows, Linux, and macOS.
 
-Requires Python 3.9 or later.
+## Quick start
+
+Requires **Python 3.9+**.
+
+Clone the repository and install it:
 
 ```bash
+git clone https://github.com/fsilverio-dev/dupefind.git
+cd dupefind
 python -m pip install .
 ```
 
-For development, run directly from a checkout:
+Then scan a drive or directory:
 
-```bash
-python -m dupefind.cli --help
+```powershell
+# Windows
+
+dupefind E:\ --interactive
 ```
 
-## Usage
-
 ```bash
-# Scan a Windows drive or a Unix directory
-dupefind D:\\
-dupefind /mnt/storage
+# Linux / macOS
 
-# Exclude folders and skip small files
-dupefind D:\\ --min-size 10MB --exclude .git node_modules
-
-# Change ordering and write optional machine-readable exports
-dupefind D:\\ --sort size --newest-first --csv duplicates.csv --json duplicates.json
-
-# Choose a TXT report destination, print every group, and open folders interactively
-dupefind D:\\ --report D:\\reports\\scan.txt --full-output --interactive
+dupefind /mnt/storage --interactive
 ```
 
-### Sorting and filtering
+A useful first pass on a large drive is to skip small files:
 
-Duplicate groups are sorted by potential reclaimable storage by default. Use
-`--sort wasted`, `--sort size`, `--sort created`, or `--sort modified`, plus
-`--oldest-first` or `--newest-first` for file order within a group. `--min-size`
-accepts values such as `10MB` or `1GB`; `--exclude` accepts one or more
-directory names.
+```powershell
+dupefind E:\ --min-size 10MB --interactive
+```
 
-### Terminal progress
-
-Interactive terminals show throttled, in-place progress in three phases:
-
-1. Discovering files, with a spinner and discovered file/byte totals.
-2. Checking same-size candidates, with a file-count progress bar.
-3. Verifying candidates with full SHA-256, with verified bytes and confirmed groups.
-
-No unreliable overall percentage is shown while discovery is still in progress.
-Progress is automatically disabled when output is redirected, and
-`--no-progress` disables it explicitly.
-
-The final terminal summary and TXT report include elapsed discovery,
-candidate-checking, full-verification, and total scan durations, measured with
-a monotonic high-resolution clock.
-
-### Reports and exports
-
-Every successful scan creates a timestamped TXT report by default:
+## Example output
 
 ```text
-dupefind-report-YYYY-MM-DD_HH-MM-SS.txt
+Scan complete
+
+Files scanned:             2,490
+Data scanned:              293.0 GB
+Duplicate groups:          416
+Duplicate files:           1,494
+Potential reclaimable:     72.2 GB
+
+Timing
+Discovery:                 18.0s
+Candidate checking:        7.0s
+Full verification:         12m 41s
+Total elapsed:             13m 06s
 ```
 
-Use `--report PATH` to choose a location or `--no-report` to opt out. Reports
-include scan metadata, the summary, every duplicate group, directory summaries,
-and a confirmation that no scanned files changed. `--csv PATH` and `--json PATH`
-write optional structured duplicate results. Existing report/export paths are
-never overwritten.
+DupeFind then shows the highest-value duplicate groups first and saves the complete result set to a timestamped report.
 
-### Interactive mode
+## Read-only safety model
 
-Run with `--interactive` after results are displayed. The interface is still
-terminal-only; it only invokes the system file manager when you explicitly ask.
+DupeFind deliberately does **not** contain a delete command.
+
+It never:
+
+- deletes files;
+- moves or renames files;
+- modifies file contents;
+- changes file timestamps;
+- replaces duplicates with links;
+- overwrites existing reports or exports.
+
+The only filesystem writes performed by normal operation are newly created report/export files requested by the user. Those outputs are refused if the destination already exists.
+
+Interactive `O` and `A` commands only invoke the operating system's file manager so you can inspect files and decide manually what to remove.
+
+## How duplicate detection works
+
+Duplicate identity is based on **file content**, not filename, extension, creation date, or modification date.
+
+```text
+recursive discovery
+        ↓
+exact file size
+        ↓
+same-size candidates only
+        ↓
+sample SHA-256
+        ↓
+matching samples only
+        ↓
+full buffered SHA-256
+        ↓
+confirmed duplicate groups
+```
+
+This staged approach avoids reading every byte of every file. Only plausible candidates reach full verification.
+
+Potential reclaimable space for a confirmed group is:
+
+```text
+file size × (number of copies - 1)
+```
+
+One copy is always assumed to remain.
+
+## Terminal progress and timing
+
+Interactive terminals display three throttled phases:
+
+1. **Discovering files** — spinner plus files/bytes discovered. No misleading percentage is shown because the total is not yet known.
+2. **Checking candidates** — progress bar over same-size/sample-hash candidates.
+3. **Verifying duplicates** — full-hash bytes processed, percentage, confirmed groups, and elapsed time.
+
+Progress updates in place and is throttled to avoid materially affecting scan performance. It disables automatically when stdout is not a TTY; `--no-progress` disables it explicitly.
+
+The final terminal summary and TXT report include phase timings measured with a monotonic high-resolution clock.
+
+## Interactive mode
+
+Run with `--interactive` to navigate confirmed groups after the scan:
 
 ```text
 G <number>   Go to duplicate group
@@ -108,60 +152,135 @@ F <number>   Select file within current group
 O            Reveal selected file in its containing folder
 A            Open all unique folders for the current duplicate group
 H / ?        Show help
-Q            Quit
+Q            Quit interactive mode
 ```
 
-`O` highlights the selected file in Windows Explorer, reveals it in Finder on
-macOS, and opens its containing folder with `xdg-open` on Linux. `A` deduplicates
-folder paths and asks for confirmation before opening more than ten folders.
-Neither action modifies files.
+Platform behavior:
 
-## Platform notes
+- **Windows:** `O` reveals/highlights the selected file in Explorer.
+- **macOS:** `O` uses Finder reveal behavior.
+- **Linux:** `O` opens the containing directory with `xdg-open`.
 
-- Windows uses Explorer for reveal/open operations and reads creation time from
-  `st_ctime`.
-- macOS uses Finder's reveal/open behavior and `st_birthtime` where available.
-- Linux uses `xdg-open` for folders. Linux `ctime` is metadata-change time, not
-  creation time, so creation is shown as `N/A` unless a genuine birth time is
-  exposed by the filesystem.
+`A` deduplicates folder paths before opening them and asks for confirmation before opening more than ten folders.
+
+## Reports and exports
+
+Every successful scan creates a timestamped TXT report by default:
+
+```text
+dupefind-report-YYYY-MM-DD_HH-MM-SS.txt
+```
+
+The report includes:
+
+- scan path and timestamps;
+- files/data scanned;
+- duplicate group and file counts;
+- potential reclaimable storage;
+- phase timing breakdown;
+- every duplicate group and absolute path;
+- creation/birth time when available;
+- last-modified time;
+- oldest/newest or tied timestamp labels;
+- ranked directory summary;
+- explicit confirmation that scanned files were not changed or deleted.
+
+Useful options:
+
+```bash
+--report PATH
+--no-report
+--csv PATH
+--json PATH
+--full-output
+```
+
+Generated scan reports and default CSV/JSON outputs are ignored by this repository because they may contain private local filesystem paths.
+
+## Sorting and filtering
+
+Duplicate groups are sorted by potential reclaimable storage by default.
+
+```bash
+--sort wasted
+--sort size
+--sort created
+--sort modified
+--oldest-first
+--newest-first
+--min-size 10MB
+--exclude .git node_modules
+```
+
+If creation/birth time is unavailable, DupeFind falls back to modification time for chronological ordering. Unix/Linux `ctime` is never misrepresented as file creation time.
+
+## Platform support
+
+| Platform | Core scanning | Interactive reveal/open | CI coverage |
+| --- | --- | --- | --- |
+| Windows | Yes | Explorer | Windows + Python 3.12 |
+| Linux | Yes | `xdg-open` | Ubuntu + Python 3.9–3.12 |
+| macOS | Supported by implementation | Finder | Not currently in CI |
+
+Platform-specific open/reveal behavior is isolated behind a small helper module and tested with deterministic platform/path doubles. The project avoids making Windows path semantics depend on the host running the tests.
 
 ## Architecture
 
 ```text
 dupefind/
-├── cli.py            Command-line parsing and orchestration
-├── scanner.py        Safe recursive, regular-file discovery
+├── cli.py            CLI parsing, orchestration, interactive navigation
+├── scanner.py        Safe recursive regular-file discovery
 ├── hasher.py         Buffered sample and full SHA-256 hashing
 ├── duplicates.py     Candidate grouping and duplicate confirmation
 ├── progress.py       Throttled terminal progress renderer
+├── timing.py         Monotonic phase and total scan timing
 ├── reporter.py       Terminal, TXT, CSV, and JSON reporting
-├── platform_open.py  Read-only Finder/Explorer/file-manager integration
+├── platform_open.py  Explorer/Finder/file-manager integration
 └── utils.py          Size, date, and argument formatting
 ```
 
-The scanner and detector expose callbacks for progress events; rendering stays
-separate so the core can also be reused in non-interactive contexts.
+The scanner and detector emit callbacks for progress instead of depending on terminal rendering directly, keeping the core reusable and testable.
 
-## Testing
+## Validation
 
-The standard-library unit suite covers duplicate groups of varying sizes,
-content collisions, empty and Unicode files, exclusions, timestamp handling,
-read-only behavior, reports, platform opening helpers, and progress callbacks.
+DupeFind's standard-library test suite covers duplicate groups of varying sizes, different filenames with identical content, same-size content collisions, empty files, Unicode paths, exclusions, timestamp behavior, report safety, platform opening helpers, progress callbacks, scan timing, and source-file immutability.
 
 ```bash
 python -m unittest discover -s tests -v
 python -m pip wheel . --no-deps --wheel-dir dist
 ```
 
+The current foundation has **29 unit tests** and GitHub Actions coverage across Ubuntu/Python 3.9–3.12 and Windows/Python 3.12.
+
+## Scope and non-goals
+
+Version 0.1.0 is intentionally small. DupeFind is an inspection tool, not an automated cleanup engine.
+
+Out of scope for the foundation release:
+
+- automatic deletion or duplicate selection;
+- replacing duplicates with hard links;
+- persistent filesystem indexing/database services;
+- background monitoring;
+- cloud synchronization;
+- heavyweight desktop GUI frameworks.
+
+Future work should preserve the read-only-first philosophy unless safety and recovery semantics are designed explicitly.
+
 ## Project status
 
-**Version 0.1.0 — pre-release.** DupeFind is undergoing real-world SSD
-acceptance scanning. The first GitHub Release and tag will follow that work;
-this repository intentionally has no release tag yet.
+**v0.1.0 foundation — ready.**
+
+The core workflow has been validated with synthetic tests, cross-platform CI, package builds, and a real multi-hundred-gigabyte SSD scan. The project is suitable as a stable foundation for future incremental releases.
+
+See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance.
 
 ## AI-assisted development
 
-Codex was used for implementation, testing, refactoring, and review. Product
-requirements, architecture, validation criteria, and release decisions are
-directed by the project author. DupeFind is a filesystem utility, not an AI
-application.
+DupeFind was built using an AI-assisted software-engineering workflow. Codex was used for implementation, testing, refactoring, and review; product requirements, architecture, safety constraints, validation criteria, and release decisions were directed by the project author.
+
+DupeFind itself is a filesystem utility and does not use AI at runtime.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
