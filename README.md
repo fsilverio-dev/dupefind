@@ -79,6 +79,10 @@ No unreliable overall percentage is shown while discovery is still in progress.
 Progress is automatically disabled when output is redirected, and
 `--no-progress` disables it explicitly.
 
+The final terminal summary and TXT report include elapsed discovery,
+candidate-checking, full-verification, and total scan durations, measured with
+a monotonic high-resolution clock.
+
 ### Reports and exports
 
 Every successful scan creates a timestamped TXT report by default:

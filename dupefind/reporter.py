@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Iterable, TextIO
 
 from .duplicates import DuplicateGroup
+from .timing import ScanTimings, format_duration
 from .utils import format_time, human_size
 
 
@@ -53,6 +54,14 @@ def _write_summary(groups: list[DuplicateGroup], files_scanned: int, data_scanne
     print(f"Duplicate groups:          {len(groups):,}", file=stream)
     print(f"Duplicate files:           {duplicate_files:,}", file=stream)
     print(f"Potential reclaimable:     {human_size(reclaimable)}", file=stream)
+
+
+def _write_timing(timings: ScanTimings, stream: TextIO) -> None:
+    print("\nTiming", file=stream)
+    print(f"Discovery:              {format_duration(timings.discovery)}", file=stream)
+    print(f"Candidate checking:     {format_duration(timings.candidate_checking)}", file=stream)
+    print(f"Full verification:      {format_duration(timings.full_verification)}", file=stream)
+    print(f"Total elapsed:          {format_duration(timings.total)}", file=stream)
 
 
 def _write_group(number: int, group: DuplicateGroup, stream: TextIO) -> None:
@@ -110,9 +119,11 @@ def _write_directory_summary(groups: list[DuplicateGroup], stream: TextIO) -> No
 
 def print_report(groups: list[DuplicateGroup], files_scanned: int, data_scanned: int,
                  stream: TextIO, *, max_groups: int | None = None,
-                 report_path: Path | None = None) -> None:
+                 report_path: Path | None = None, timings: ScanTimings | None = None) -> None:
     """Render the terminal view using the same summary/group formatter as TXT reports."""
     _write_summary(groups, files_scanned, data_scanned, stream)
+    if timings is not None:
+        _write_timing(timings, stream)
     visible = groups if max_groups is None else groups[:max_groups]
     for number, group in enumerate(visible, 1):
         _write_group(number, group, stream)
@@ -129,7 +140,8 @@ def default_report_path(now: datetime | None = None) -> Path:
 
 def write_text_report(path: Path, groups: list[DuplicateGroup], files_scanned: int,
                       data_scanned: int, scan_directory: Path,
-                      started_at: datetime, completed_at: datetime | None = None) -> None:
+                      started_at: datetime, completed_at: datetime | None = None,
+                      timings: ScanTimings | None = None) -> None:
     """Create a complete, non-overwriting human-readable scan report."""
     completed_at = completed_at or datetime.now()
     with path.open("x", encoding="utf-8") as handle:
@@ -138,6 +150,8 @@ def write_text_report(path: Path, groups: list[DuplicateGroup], files_scanned: i
         print(f"Scan started:   {started_at.strftime('%Y-%m-%d %H:%M:%S')}", file=handle)
         print(f"Scan completed: {completed_at.strftime('%Y-%m-%d %H:%M:%S')}", file=handle)
         _write_summary(groups, files_scanned, data_scanned, handle)
+        if timings is not None:
+            _write_timing(timings, handle)
         for number, group in enumerate(groups, 1):
             _write_group(number, group, handle)
         _write_directory_summary(groups, handle)

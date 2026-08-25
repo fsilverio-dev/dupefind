@@ -42,6 +42,8 @@ class CliReportingTests(unittest.TestCase):
             self.assertIn("DUPLICATE GROUP #1", contents)
             self.assertIn("DIRECTORY SUMMARY", contents)
             self.assertIn("Reclaimable represented:", contents)
+            self.assertIn("Timing", contents)
+            self.assertIn("Total elapsed:", contents)
             self.assertIn("CONCLUSION", contents)
             self.assertIn("No files were changed or deleted.", contents)
             self.assertIn(str(reports[0].absolute()), output)

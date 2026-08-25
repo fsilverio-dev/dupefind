@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import TextIO
 
+from .timing import format_duration
 from .utils import human_size
 
 
@@ -24,11 +25,13 @@ class TerminalProgress:
         self._files = self._bytes = self._processed = self._total = 0
         self._hashed = self._confirmed = 0
         self._started = False
+        self._started_at = 0.0
 
     def start(self, root: Path) -> None:
         if not self.enabled:
             return
         self._started = True
+        self._started_at = time.perf_counter()
         print(f"DupeFind — scanning {root.absolute()}\n", file=self.stream)
         self._render(force=True)
 
@@ -67,7 +70,7 @@ class TerminalProgress:
             self._started = False
 
     def _render(self, *, force: bool = False) -> None:
-        now = time.monotonic()
+        now = time.perf_counter()
         if not force and now - self._last_refresh < self.refresh_interval:
             return
         self._last_refresh = now
@@ -80,6 +83,7 @@ class TerminalProgress:
             text = f"[3/3] Verifying duplicates {self._bar(self._hashed, self._total)}  {human_size(self._hashed)} / {human_size(self._total)}"
             if self._confirmed:
                 text += f" • Duplicate groups confirmed: {self._confirmed:,}"
+        text += f" • elapsed {format_duration(now - self._started_at)}"
         self._last_width = max(self._last_width, len(text))
         self.stream.write("\r" + text.ljust(self._last_width))
         self.stream.flush()

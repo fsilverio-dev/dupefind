@@ -12,6 +12,7 @@ from .platform_open import open_containing_folder, open_group_folders
 from .progress import TerminalProgress
 from .reporter import default_report_path, print_report, write_csv, write_json, write_text_report
 from .scanner import scan_files
+from .timing import ScanTimer
 from .utils import parse_size
 
 INTERACTIVE_HELP = """Interactive commands
@@ -99,25 +100,33 @@ def main(argv: list[str] | None = None) -> int:
     def error(path: Path, exc: OSError) -> None:
         print(f"Warning: cannot access {path}: {exc}", file=sys.stderr)
     started_at = datetime.now()
+    timer = ScanTimer()
+    timer.start()
     progress = TerminalProgress(sys.stdout, enabled=False if args.no_progress else None)
     progress.start(args.directory)
     progress_callback = progress.update if progress.enabled else None
     try:
         records = scan_files(args.directory, min_size=minimum, excluded=args.exclude,
                              on_error=error, on_progress=progress_callback)
-        groups = sort_groups(find_duplicates(records, error, on_progress=progress_callback),
+        timer.begin_candidate_checking()
+        def duplicate_progress(event: str, **details: int) -> None:
+            timer.on_progress(event, **details)
+            if progress_callback:
+                progress_callback(event, **details)
+        groups = sort_groups(find_duplicates(records, error, on_progress=duplicate_progress),
                              args.sort, args.newest_first)
     except (OSError, ValueError) as exc:
         progress.finish()
         print(f"Error: {exc}", file=sys.stderr)
         return 2
     progress.finish()
+    timings = timer.finish()
     data_scanned = sum(record.size for record in records)
     report_path = None if args.no_report else (args.report or default_report_path())
     try:
         if report_path:
             write_text_report(report_path, groups, len(records), data_scanned,
-                              args.directory, started_at)
+                              args.directory, started_at, timings=timings)
         if args.csv:
             write_csv(args.csv, groups)
         if args.json:
@@ -126,7 +135,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Error: cannot create report: {exc}", file=sys.stderr)
         return 2
     print_report(groups, len(records), data_scanned, sys.stdout,
-                 max_groups=None if args.full_output else 10, report_path=report_path)
+                 max_groups=None if args.full_output else 10, report_path=report_path,
+                 timings=timings)
     if args.interactive:
         interactive_groups(groups)
     return 0
