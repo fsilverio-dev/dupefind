@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PurePosixPath, PureWindowsPath
 from io import StringIO
 import tempfile
 import unittest
@@ -10,23 +10,37 @@ from dupefind.platform_open import open_containing_folder, open_group_folders
 from dupefind.scanner import FileRecord
 
 
+class HostNeutralPath:
+    """Minimal path double that preserves the target platform's path spelling."""
+
+    def __init__(self, absolute_path, parent=None):
+        self._absolute_path = absolute_path
+        self.parent = parent if parent is not None else self
+
+    def absolute(self):
+        return self._absolute_path
+
+
 class PlatformOpenTests(unittest.TestCase):
     def test_windows_reveals_selected_file_in_explorer(self):
+        folder = HostNeutralPath(PureWindowsPath(r"C:\files"))
+        path = HostNeutralPath(PureWindowsPath(r"C:\files\example.txt"), folder)
         with patch("dupefind.platform_open.sys.platform", "win32"), patch(
                 "dupefind.platform_open.subprocess.Popen") as launch:
-            open_containing_folder(Path("C:/files/example.txt"))
+            open_containing_folder(path)
         launch.assert_called_once_with(["explorer.exe", "/select,C:\\files\\example.txt"])
 
     def test_macos_and_linux_use_platform_file_manager(self):
-        path = Path("/files/example.txt")
+        folder = HostNeutralPath(PurePosixPath("/files"))
+        path = HostNeutralPath(PurePosixPath("/files/example.txt"), folder)
         with patch("dupefind.platform_open.sys.platform", "darwin"), patch(
                 "dupefind.platform_open.subprocess.Popen") as launch:
             open_containing_folder(path)
-        launch.assert_called_once_with(["open", "-R", str(path.absolute())])
+        launch.assert_called_once_with(["open", "-R", "/files/example.txt"])
         with patch("dupefind.platform_open.sys.platform", "linux"), patch(
                 "dupefind.platform_open.subprocess.Popen") as launch:
             open_containing_folder(path)
-        launch.assert_called_once_with(["xdg-open", str(path.parent.absolute())])
+        launch.assert_called_once_with(["xdg-open", "/files"])
 
     def test_open_all_deduplicates_folders_and_confirms_large_groups(self):
         with tempfile.TemporaryDirectory() as directory:
