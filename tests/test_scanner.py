@@ -25,7 +25,8 @@ class ScannerTests(unittest.TestCase):
             large.write_bytes(b"x" * 100)
             records = scan_files(root, min_size=10)
             self.assertEqual(len(records), 1)
-            self.assertEqual(records[0].path, large.absolute())
+            self.assertTrue(records[0].path.is_absolute())
+            self.assertTrue(records[0].path.samefile(large))
             self.assertIsInstance(records[0].modified, float)
 
     def test_discovery_progress_reports_running_file_and_byte_totals(self):
