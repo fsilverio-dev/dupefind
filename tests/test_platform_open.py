@@ -1,0 +1,66 @@
+from pathlib import Path
+from io import StringIO
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from dupefind.cli import interactive_groups
+from dupefind.duplicates import DuplicateGroup
+from dupefind.platform_open import open_containing_folder, open_group_folders
+from dupefind.scanner import FileRecord
+
+
+class PlatformOpenTests(unittest.TestCase):
+    def test_windows_reveals_selected_file_in_explorer(self):
+        with patch("dupefind.platform_open.sys.platform", "win32"), patch(
+                "dupefind.platform_open.subprocess.Popen") as launch:
+            open_containing_folder(Path("C:/files/example.txt"))
+        launch.assert_called_once_with(["explorer.exe", "/select,C:\\files\\example.txt"])
+
+    def test_macos_and_linux_use_platform_file_manager(self):
+        path = Path("/files/example.txt")
+        with patch("dupefind.platform_open.sys.platform", "darwin"), patch(
+                "dupefind.platform_open.subprocess.Popen") as launch:
+            open_containing_folder(path)
+        launch.assert_called_once_with(["open", "-R", str(path.absolute())])
+        with patch("dupefind.platform_open.sys.platform", "linux"), patch(
+                "dupefind.platform_open.subprocess.Popen") as launch:
+            open_containing_folder(path)
+        launch.assert_called_once_with(["xdg-open", str(path.parent.absolute())])
+
+    def test_open_all_deduplicates_folders_and_confirms_large_groups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            first, second = root / "one", root / "two"
+            other = root / "other" / "three"
+            other.parent.mkdir()
+            group = DuplicateGroup("hash", 1, (
+                FileRecord(first, 1, None, 0), FileRecord(second, 1, None, 0),
+                FileRecord(other, 1, None, 0),
+            ))
+            with patch("dupefind.platform_open.open_folder") as open_folder:
+                self.assertEqual(open_group_folders(group), 2)
+            self.assertEqual(open_folder.call_count, 2)
+
+            large = DuplicateGroup("large", 1, tuple(
+                FileRecord(root / str(index) / "file", 1, None, 0) for index in range(11)
+            ))
+            with patch("dupefind.platform_open.open_folder") as open_folder:
+                self.assertEqual(open_group_folders(large, confirm=lambda count: False), 0)
+            open_folder.assert_not_called()
+
+    def test_interactive_o_and_a_dispatch_only_explicit_folder_actions(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "file"
+            group = DuplicateGroup("hash", 1, (FileRecord(path, 1, None, 0),))
+            commands = iter(["H", "HELP", "?", "O", "A", "Q"])
+            output = StringIO()
+            with patch("dupefind.cli.open_containing_folder") as reveal, patch(
+                    "dupefind.cli.open_group_folders", return_value=1) as open_all:
+                interactive_groups([group], input_func=lambda prompt: next(commands), stream=output)
+            reveal.assert_called_once_with(path)
+            open_all.assert_called_once()
+            self.assertEqual(output.getvalue().count("Interactive commands"), 3)
+            self.assertIn("G <number>   Go to duplicate group", output.getvalue())
+            self.assertIn("H / ?        Show this help", output.getvalue())
+            self.assertIn("Opened containing folder.", output.getvalue())

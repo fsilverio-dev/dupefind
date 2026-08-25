@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+*.whl
+
+# Local scan output (may contain personal filesystem paths)
+dupefind-report-*.txt
+duplicates.csv
+duplicates.json
