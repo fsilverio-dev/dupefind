@@ -34,7 +34,8 @@ def _buckets(records: Iterable[FileRecord], key):
 
 
 def find_duplicates(records: Iterable[FileRecord], on_error: ErrorHandler | None = None,
-                    on_progress: ProgressHandler | None = None) -> list[DuplicateGroup]:
+                    on_progress: ProgressHandler | None = None,
+                    content_hashes: dict[Path, str] | None = None) -> list[DuplicateGroup]:
     """Confirm identity with complete SHA-256 only after cheap candidate stages."""
     size_groups = _buckets(records, lambda record: record.size)
     candidate_total = sum(len(candidates) for candidates in size_groups)
@@ -71,7 +72,10 @@ def find_duplicates(records: Iterable[FileRecord], on_error: ErrorHandler | None
                     if on_progress:
                         on_progress("verify", hashed_bytes=hashed_bytes, total_bytes=total_bytes,
                                     groups_confirmed=groups_confirmed)
-                hashes[full_sha256(record.path, on_chunk=counted_chunk)].append(record)
+                digest = full_sha256(record.path, on_chunk=counted_chunk)
+                if content_hashes is not None:
+                    content_hashes[record.path] = digest
+                hashes[digest].append(record)
             except OSError as error:
                 if on_error:
                     on_error(record.path, error)

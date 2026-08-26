@@ -32,7 +32,7 @@ class TerminalProgress:
             return
         self._started = True
         self._started_at = time.perf_counter()
-        print(f"DupeFind — scanning {root.absolute()}\n", file=self.stream)
+        print(f"DupeFind - scanning {root.absolute()}\n", file=self.stream)
         self._render(force=True)
 
     def update(self, event: str, **details: int) -> None:
@@ -57,10 +57,17 @@ class TerminalProgress:
             self._hashed = details["hashed_bytes"]
             self._total = details["total_bytes"]
             self._confirmed = details["groups_confirmed"]
+        elif event == "directory_start":
+            self._phase = "directory"
+            self._hashed = 0
+            self._total = details["total_bytes"]
+        elif event == "directory":
+            self._hashed = details["hashed_bytes"]
+            self._total = details["total_bytes"]
         else:
             return
         complete = ((self._phase == "candidates" and self._processed >= self._total) or
-                    (self._phase == "verify" and self._hashed >= self._total))
+                    (self._phase in {"verify", "directory"} and self._hashed >= self._total))
         self._render(force=complete or event.endswith("_start"))
 
     def finish(self) -> None:
@@ -76,14 +83,16 @@ class TerminalProgress:
         self._last_refresh = now
         spinner = "|/-\\"[int(now * 8) % 4]
         if self._phase == "discover":
-            text = f"[1/3] Discovering files... {spinner}  {self._files:,} files • {human_size(self._bytes)}"
+            text = f"[1/4] Discovering files... {spinner}  {self._files:,} files | {human_size(self._bytes)}"
         elif self._phase == "candidates":
-            text = f"[2/3] Checking candidates {self._bar(self._processed, self._total)}  {self._processed:,} / {self._total:,} files"
-        else:
-            text = f"[3/3] Verifying duplicates {self._bar(self._hashed, self._total)}  {human_size(self._hashed)} / {human_size(self._total)}"
+            text = f"[2/4] Checking candidates {self._bar(self._processed, self._total)}  {self._processed:,} / {self._total:,} files"
+        elif self._phase == "verify":
+            text = f"[3/4] Verifying duplicates {self._bar(self._hashed, self._total)}  {human_size(self._hashed)} / {human_size(self._total)}"
             if self._confirmed:
-                text += f" • Duplicate groups confirmed: {self._confirmed:,}"
-        text += f" • elapsed {format_duration(now - self._started_at)}"
+                text += f" | Duplicate groups confirmed: {self._confirmed:,}"
+        else:
+            text = f"[4/4] Analyzing directory structure {self._bar(self._hashed, self._total)}  {human_size(self._hashed)} / {human_size(self._total)}"
+        text += f" | elapsed {format_duration(now - self._started_at)}"
         self._last_width = max(self._last_width, len(text))
         self.stream.write("\r" + text.ljust(self._last_width))
         self.stream.flush()
@@ -92,4 +101,4 @@ class TerminalProgress:
     def _bar(current: int, total: int, width: int = 20) -> str:
         percent = 100 if total == 0 else min(100, int(current * 100 / total))
         filled = int(percent * width / 100)
-        return f"[{'█' * filled}{'░' * (width - filled)}] {percent:3d}%"
+        return f"[{'#' * filled}{'-' * (width - filled)}] {percent:3d}%"

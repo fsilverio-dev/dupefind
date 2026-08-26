@@ -30,3 +30,13 @@ class TimingTests(unittest.TestCase):
         self.assertIn("Candidate checking:     7.0s", output)
         self.assertIn("Full verification:      12m 41s", output)
         self.assertIn("Total elapsed:          13m 06s", output)
+
+    def test_directory_analysis_is_timed_with_the_same_monotonic_clock(self):
+        values = iter((0.0, 2.0, 5.0, 11.0, 17.0))
+        timer = ScanTimer(clock=lambda: next(values))
+        timer.start()
+        timer.begin_candidate_checking()
+        timer.on_progress("verify_start")
+        timer.begin_directory_analysis()
+        timings = timer.finish()
+        self.assertEqual(timings, ScanTimings(2.0, 3.0, 6.0, 17.0, 6.0))

@@ -13,6 +13,7 @@ class ScanTimings:
     candidate_checking: float
     full_verification: float
     total: float
+    directory_analysis: float = 0.0
 
 
 def format_duration(seconds: float) -> str:
@@ -37,6 +38,8 @@ class ScanTimer:
         self._verification_started_at: float | None = None
         self._discovery: float | None = None
         self._candidate_checking: float | None = None
+        self._full_verification: float | None = None
+        self._directory_started_at: float | None = None
 
     def start(self) -> None:
         self._started_at = self._clock()
@@ -58,6 +61,15 @@ class ScanTimer:
         self._candidate_checking = now - self._candidate_started_at
         self._verification_started_at = now
 
+    def begin_directory_analysis(self) -> None:
+        self._require_started()
+        now = self._clock()
+        if self._verification_started_at is None:
+            self.on_progress("verify_start")
+            now = self._clock()
+        self._full_verification = now - self._verification_started_at
+        self._directory_started_at = now
+
     def finish(self) -> ScanTimings:
         self._require_started()
         now = self._clock()
@@ -67,12 +79,16 @@ class ScanTimer:
         if self._verification_started_at is None:
             self._candidate_checking = now - self._candidate_started_at
             self._verification_started_at = now
+        if self._full_verification is None:
+            self._full_verification = now - self._verification_started_at
         return ScanTimings(
             discovery=self._discovery if self._discovery is not None else 0.0,
             candidate_checking=(self._candidate_checking
                                 if self._candidate_checking is not None else 0.0),
-            full_verification=now - self._verification_started_at,
+            full_verification=self._full_verification,
             total=now - self._started_at,
+            directory_analysis=(now - self._directory_started_at
+                                if self._directory_started_at is not None else 0.0),
         )
 
     def _require_started(self) -> None:

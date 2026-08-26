@@ -8,7 +8,9 @@ from datetime import datetime
 from pathlib import Path
 
 from .duplicates import find_duplicates, sort_groups
-from .platform_open import open_containing_folder, open_group_folders
+from .directory_analysis import analyze_directory_duplicates
+from .directory_models import EmptyDirectoryRecord
+from .platform_open import open_containing_folder, open_folder, open_group_folders
 from .progress import TerminalProgress
 from .reporter import default_report_path, print_report, write_csv, write_json, write_text_report
 from .scanner import scan_files
@@ -21,6 +23,7 @@ G <number>   Go to duplicate group
 F <number>   Select file within current group
 O            Open selected file in containing folder
 A            Open all unique folders for current group
+E <number>   Open an empty directory
 H / ?        Show this help
 Q            Quit interactive mode"""
 
@@ -42,22 +45,28 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--full-output", action="store_true", help="print every duplicate group to the terminal")
     result.add_argument("--interactive", action="store_true", help="interactively open duplicate-file folders")
     result.add_argument("--no-progress", action="store_true", help="disable terminal scan progress")
+    result.add_argument("--include-trash", action="store_true", help="include Windows $RECYCLE.BIN contents")
+    result.add_argument("--no-empty-dirs", action="store_true", help="skip empty-directory discovery and reporting")
+    result.add_argument("--no-directory-duplicates", action="store_true", help="skip exact duplicate-directory analysis")
     return result
 
 
-def interactive_groups(groups, *, input_func=input, stream=sys.stdout, error_stream=sys.stderr) -> None:
+def interactive_groups(groups, *, empty_directories: list[EmptyDirectoryRecord] | None = None,
+                       input_func=input, stream=sys.stdout, error_stream=sys.stderr) -> None:
     """Navigate groups/files and launch only explicit, read-only folder actions."""
-    if not groups:
+    empty_directories = empty_directories or []
+    if not groups and not empty_directories:
         print("\nNo duplicate groups to open.", file=stream)
         return
     group_index = 0
     file_index = 0
-    print("\nInteractive mode: G <group>, F <file>, O open selected, A open group folders.", file=stream)
+    print("\nInteractive mode: G <group>, F <file>, O open selected, A open group folders, E <number> open empty directory.", file=stream)
     while True:
-        group = groups[group_index]
-        selected = group.files[file_index]
+        group = groups[group_index] if groups else None
+        selected = group.files[file_index] if group else None
         command = input_func(
-            f"Group {group_index + 1}/{len(groups)}, file {file_index + 1}/{len(group.files)} ({selected.path.name}) > "
+            (f"Group {group_index + 1}/{len(groups)}, file {file_index + 1}/{len(group.files)} ({selected.path.name}) > "
+             if selected else "Empty directories available; use E <number> or Q > ")
         ).strip()
         if not command:
             continue
@@ -68,6 +77,13 @@ def interactive_groups(groups, *, input_func=input, stream=sys.stdout, error_str
                 return
             if action in {"H", "HELP", "?"}:
                 print(INTERACTIVE_HELP, file=stream)
+            elif action == "E" and value:
+                empty_index = int(value[0]) - 1
+                if not 0 <= empty_index < len(empty_directories):
+                    raise ValueError("empty directory number is out of range")
+                empty = empty_directories[empty_index]
+                open_folder(empty.path)
+                print("Opened empty directory.", file=stream)
             elif action == "G" and value:
                 group_index = int(value[0]) - 1
                 if not 0 <= group_index < len(groups):
@@ -77,10 +93,10 @@ def interactive_groups(groups, *, input_func=input, stream=sys.stdout, error_str
                 file_index = int(value[0]) - 1
                 if not 0 <= file_index < len(groups[group_index].files):
                     raise ValueError("file number is out of range")
-            elif action == "O":
+            elif action == "O" and selected:
                 open_containing_folder(selected.path)
                 print("Opened containing folder.", file=stream)
-            elif action == "A":
+            elif action == "A" and group:
                 def confirm(count: int) -> bool:
                     return input_func(f"Open {count} folders? [y/N] ").strip().lower() in {"y", "yes"}
                 opened = open_group_folders(group, confirm=confirm)
@@ -105,16 +121,30 @@ def main(argv: list[str] | None = None) -> int:
     progress = TerminalProgress(sys.stdout, enabled=False if args.no_progress else None)
     progress.start(args.directory)
     progress_callback = progress.update if progress.enabled else None
+    all_records = []
+    directory_entries = []
+    empty_directories = []
     try:
         records = scan_files(args.directory, min_size=minimum, excluded=args.exclude,
-                             on_error=error, on_progress=progress_callback)
+                             on_error=error, on_progress=progress_callback,
+                             include_trash=args.include_trash,
+                             all_records=all_records if not args.no_directory_duplicates else None,
+                             directory_entries=directory_entries,
+                             empty_directories=empty_directories if not args.no_empty_dirs else None)
         timer.begin_candidate_checking()
         def duplicate_progress(event: str, **details: int) -> None:
             timer.on_progress(event, **details)
             if progress_callback:
                 progress_callback(event, **details)
-        groups = sort_groups(find_duplicates(records, error, on_progress=duplicate_progress),
+        content_hashes = {}
+        groups = sort_groups(find_duplicates(records, error, on_progress=duplicate_progress,
+                                             content_hashes=content_hashes),
                              args.sort, args.newest_first)
+        directory_groups = []
+        if not args.no_directory_duplicates:
+            timer.begin_directory_analysis()
+            directory_groups = analyze_directory_duplicates(all_records, directory_entries, content_hashes,
+                                                            on_error=error, on_progress=progress_callback)
     except (OSError, ValueError) as exc:
         progress.finish()
         print(f"Error: {exc}", file=sys.stderr)
@@ -126,7 +156,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if report_path:
             write_text_report(report_path, groups, len(records), data_scanned,
-                              args.directory, started_at, timings=timings)
+                              args.directory, started_at, timings=timings,
+                              empty_directories=[] if args.no_empty_dirs else empty_directories,
+                              directory_groups=directory_groups)
         if args.csv:
             write_csv(args.csv, groups)
         if args.json:
@@ -136,9 +168,11 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     print_report(groups, len(records), data_scanned, sys.stdout,
                  max_groups=None if args.full_output else 10, report_path=report_path,
-                 timings=timings)
+                 timings=timings,
+                 empty_directories=[] if args.no_empty_dirs else empty_directories,
+                 directory_groups=directory_groups)
     if args.interactive:
-        interactive_groups(groups)
+        interactive_groups(groups, empty_directories=[] if args.no_empty_dirs else empty_directories)
     return 0
 
 

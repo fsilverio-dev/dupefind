@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import patch
 
 from dupefind.cli import interactive_groups
+from dupefind.directory_models import EmptyDirectoryRecord
 from dupefind.duplicates import DuplicateGroup
 from dupefind.platform_open import open_containing_folder, open_group_folders
 from dupefind.scanner import FileRecord
@@ -78,3 +79,16 @@ class PlatformOpenTests(unittest.TestCase):
             self.assertIn("G <number>   Go to duplicate group", output.getvalue())
             self.assertIn("H / ?        Show this help", output.getvalue())
             self.assertIn("Opened containing folder.", output.getvalue())
+
+    def test_interactive_empty_directory_reveal_is_explicit_and_validated(self):
+        with tempfile.TemporaryDirectory() as directory:
+            empty = EmptyDirectoryRecord(Path(directory), 1, None, 0, True, True)
+            commands = iter(["E 1", "E 2", "Q"])
+            output, errors = StringIO(), StringIO()
+            with patch("dupefind.cli.open_folder") as open_folder:
+                interactive_groups([], empty_directories=[empty],
+                                   input_func=lambda prompt: next(commands), stream=output,
+                                   error_stream=errors)
+            open_folder.assert_called_once_with(empty.path)
+            self.assertIn("Opened empty directory.", output.getvalue())
+            self.assertIn("out of range", errors.getvalue())

@@ -12,6 +12,13 @@ class CliReportingTests(unittest.TestCase):
     def test_no_progress_option_is_available(self):
         self.assertTrue(parser().parse_args(["example", "--no-progress"]).no_progress)
 
+    def test_directory_analysis_switches_are_available(self):
+        arguments = parser().parse_args(["example", "--include-trash", "--no-empty-dirs",
+                                         "--no-directory-duplicates"])
+        self.assertTrue(arguments.include_trash)
+        self.assertTrue(arguments.no_empty_dirs)
+        self.assertTrue(arguments.no_directory_duplicates)
+
     def _duplicate_sources(self, root: Path, count: int = 1) -> None:
         for index in range(count):
             content = f"content-{index}".encode()
@@ -41,12 +48,28 @@ class CliReportingTests(unittest.TestCase):
             self.assertIn("dupefind scan report", contents)
             self.assertIn("DUPLICATE GROUP #1", contents)
             self.assertIn("DIRECTORY SUMMARY", contents)
+            self.assertIn("EMPTY DIRECTORIES", contents)
+            self.assertIn("DUPLICATE DIRECTORY GROUPS", contents)
             self.assertIn("Reclaimable represented:", contents)
             self.assertIn("Timing", contents)
             self.assertIn("Total elapsed:", contents)
             self.assertIn("CONCLUSION", contents)
             self.assertIn("No files were changed or deleted.", contents)
+            self.assertIn("not combined above", contents)
             self.assertIn(str(reports[0].absolute()), output)
+
+    def test_directory_analysis_can_be_disabled_without_changing_file_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "one").mkdir()
+            (root / "two").mkdir()
+            (root / "one" / "item").write_bytes(b"same")
+            (root / "two" / "item").write_bytes(b"same")
+            status, output, errors = self._run([str(root), "--no-report", "--no-empty-dirs",
+                                                "--no-directory-duplicates"])
+            self.assertEqual(status, 0, errors)
+            self.assertIn("DUPLICATE GROUP #1", output)
+            self.assertIn("Duplicate directory groups:0", output)
 
     def test_custom_report_path_is_used(self):
         with tempfile.TemporaryDirectory() as directory:

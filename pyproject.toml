@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dupefind"
-version = "0.1.0"
-description = "Read-only terminal duplicate-file finder with staged hashing, reports, and interactive navigation"
+version = "0.2.0"
+description = "Read-only terminal duplicate-file and directory-tree finder with staged hashing and reports"
 requires-python = ">=3.9"
 license = {text = "MIT"}
 readme = "README.md"
@@ -13,6 +13,7 @@ authors = [{name = "fsilverio-dev"}]
 keywords = [
   "duplicate-files",
   "duplicate-finder",
+  "directory-duplicates",
   "filesystem",
   "sha256",
   "cli",
