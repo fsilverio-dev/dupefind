@@ -83,7 +83,10 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
         try:
             with os.scandir(directory) as entries:
                 for entry in entries:
-                    path = Path(entry.path)
+                    # Keep every discovered path in the same spelling as the
+                    # resolved scan root. On Windows, DirEntry.path can expand
+                    # a short (8.3) ancestor while the root retains it.
+                    path = directory / entry.name
                     try:
                         if _is_directory_link(entry, path):
                             node.has_special_or_excluded_child = True
