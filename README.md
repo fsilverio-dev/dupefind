@@ -267,6 +267,23 @@ Out of scope for the foundation release:
 
 Future work should preserve the read-only-first philosophy unless safety and recovery semantics are designed explicitly.
 
+## Roadmap
+
+The roadmap expands DupeFind from duplicate-file inspection into broader filesystem cleanup while keeping **inspection and planning as the default behavior**. Any state-changing operation must be explicit, conflict-safe, and narrowly scoped.
+
+### v0.2 — directory intelligence
+
+- [#1 — Find and safely remove empty directories](https://github.com/fsilverio-dev/dupefind/issues/1): detect leaf-empty and recursively empty directory trees. Read-only reporting remains the default; optional removal must use empty-directory-only primitives, explicit confirmation, and never recursive file deletion.
+- [#2 — Detect duplicate directory trees and preview folder consolidation](https://github.com/fsilverio-dev/dupefind/issues/2): identify entire duplicate folder trees using deterministic content signatures, then generate non-destructive consolidation/merge previews for partially overlapping directories.
+
+The v0.2 goal is to answer higher-level questions such as **“which folders are empty?”**, **“which entire folders are copies?”**, and **“what would a safe consolidation look like?”** before introducing general file movement.
+
+### v0.3 — reorganization planner
+
+- [#3 — Build a rule-based filesystem reorganization planner](https://github.com/fsilverio-dev/dupefind/issues/3): generate a proposed destination tree using configurable date and file-type rules, with explicit conflict detection and an exportable operation manifest.
+
+A representative policy could organize files into date buckets and deterministic categories such as documents/text, images, audio, video, archives, applications/installers, code/projects, and other. Planning mode must perform zero filesystem mutations. Any later apply mode should require explicit opt-in, no-overwrite guarantees, a completed-operation manifest, and rollback information.
+
 ## Project status
 
 **v0.1.0 foundation — ready.**
