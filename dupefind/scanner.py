@@ -65,7 +65,10 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                all_records: list[FileRecord] | None = None,
                directory_entries: list[DirectoryEntry] | None = None,
                empty_directories: list[EmptyDirectoryRecord] | None = None) -> list[FileRecord]:
-    root = root.expanduser().resolve(strict=True)
+    # Preserve the caller's absolute Windows path spelling. Path.resolve()
+    # may convert a long user-directory component to an 8.3 alias, while
+    # scandir and callers retain the long spelling.
+    root = root.expanduser().absolute()
     if not root.is_dir():
         raise NotADirectoryError(f"Not a directory: {root}")
     excluded_names = {_name_key(name) for name in excluded}
