@@ -50,6 +50,14 @@ def _is_system_trash(name: str, include_trash: bool) -> bool:
     return not include_trash and sys.platform == "win32" and name.casefold() == "$recycle.bin"
 
 
+def _is_directory_link(entry: os.DirEntry, path: Path) -> bool:
+    """Do not traverse symlinks or Windows junction/reparse-point directories."""
+    if entry.is_symlink():
+        return True
+    is_junction = getattr(path, "is_junction", None)
+    return sys.platform == "win32" and is_junction is not None and is_junction()
+
+
 def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                on_error: ErrorHandler | None = None,
                on_progress: ProgressHandler | None = None,
@@ -77,7 +85,7 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                 for entry in entries:
                     path = Path(entry.path)
                     try:
-                        if entry.is_symlink():
+                        if _is_directory_link(entry, path):
                             node.has_special_or_excluded_child = True
                             continue
                         if entry.is_dir(follow_symlinks=False):

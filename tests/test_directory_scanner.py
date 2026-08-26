@@ -98,5 +98,5 @@ class DirectoryScannerTests(unittest.TestCase):
                 self.skipTest(f"directory symlinks unavailable: {error}")
             empties = []
             records = scan_files(root, empty_directories=empties)
-            self.assertEqual({record.path.name for record in records}, {"inside"})
+            self.assertEqual({record.path for record in records}, {(target / "inside").absolute()})
             self.assertNotIn(link.absolute(), {record.path for record in empties})
