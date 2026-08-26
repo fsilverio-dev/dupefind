@@ -2,9 +2,9 @@
 
 [![Tests](https://github.com/fsilverio-dev/dupefind/actions/workflows/tests.yml/badge.svg)](https://github.com/fsilverio-dev/dupefind/actions/workflows/tests.yml)
 
-**DupeFind** is a read-only Python terminal utility for finding files with identical content across SSDs, HDDs, external drives, and directories.
+**DupeFind** is a safety-first Python terminal utility for finding files with identical content across SSDs, HDDs, external drives, and directories.
 
-It is intentionally conservative: DupeFind identifies duplicates, ranks them by useful cleanup value, generates reviewable reports, and can reveal files in the system file manager. **It never deletes, moves, renames, overwrites, hard-links, or changes scanned files.** You remain in control of cleanup.
+It is intentionally conservative: DupeFind identifies duplicates, ranks them by useful cleanup value, generates reviewable reports, and can reveal files in the system file manager. **The v0.1/v0.2 inspection line never deletes, moves, renames, overwrites, hard-links, or changes scanned files.** You remain in control of cleanup.
 
 ## Why DupeFind
 
@@ -35,8 +35,6 @@ A real-world acceptance scan used during development indexed **293.0 GB**, fully
 
 Requires **Python 3.9+**.
 
-Clone the repository and install it:
-
 ```bash
 git clone https://github.com/fsilverio-dev/dupefind.git
 cd dupefind
@@ -47,13 +45,11 @@ Then scan a drive or directory:
 
 ```powershell
 # Windows
-
 dupefind E:\ --interactive
 ```
 
 ```bash
 # Linux / macOS
-
 dupefind /mnt/storage --interactive
 ```
 
@@ -85,7 +81,7 @@ DupeFind then shows the highest-value duplicate groups first and saves the compl
 
 ## Read-only safety model
 
-DupeFind deliberately does **not** contain a delete command.
+DupeFind v0.1 deliberately does **not** contain a delete command.
 
 It never:
 
@@ -171,19 +167,7 @@ Every successful scan creates a timestamped TXT report by default:
 dupefind-report-YYYY-MM-DD_HH-MM-SS.txt
 ```
 
-The report includes:
-
-- scan path and timestamps;
-- files/data scanned;
-- duplicate group and file counts;
-- potential reclaimable storage;
-- phase timing breakdown;
-- every duplicate group and absolute path;
-- creation/birth time when available;
-- last-modified time;
-- oldest/newest or tied timestamp labels;
-- ranked directory summary;
-- explicit confirmation that scanned files were not changed or deleted.
+The report includes scan metadata, duplicate totals, reclaimable storage, phase timing, every duplicate path, timestamps, ranked directory summaries, and explicit confirmation that scanned files were not changed or deleted.
 
 Useful options:
 
@@ -222,7 +206,7 @@ If creation/birth time is unavailable, DupeFind falls back to modification time 
 | Linux | Yes | `xdg-open` | Ubuntu + Python 3.9–3.12 |
 | macOS | Supported by implementation | Finder | Not currently in CI |
 
-Platform-specific open/reveal behavior is isolated behind a small helper module and tested with deterministic platform/path doubles. The project avoids making Windows path semantics depend on the host running the tests.
+Platform-specific open/reveal behavior is isolated behind a small helper module and tested with deterministic platform/path doubles.
 
 ## Architecture
 
@@ -252,43 +236,53 @@ python -m pip wheel . --no-deps --wheel-dir dist
 
 The current foundation has **29 unit tests** and GitHub Actions coverage across Ubuntu/Python 3.9–3.12 and Windows/Python 3.12.
 
-## Scope and non-goals
+## Versioned roadmap
 
-Version 0.1.0 is intentionally small. DupeFind is an inspection tool, not an automated cleanup engine.
+The release boundaries are deliberate:
 
-Out of scope for the foundation release:
+- **v0.1.x — duplicate-file foundation and maintenance fixes.** Keep the proven file-duplicate workflow stable and improve correctness/performance without broadening into new structural features.
+- **v0.2 — directory intelligence, still read-only.** Expand inspection from individual files to directory structure while preserving the same no-mutation model as v0.1.
+- **v0.3 — controlled filesystem operations.** Introduce planning, review, revalidation, audit, rollback, and only then explicitly approved moves/consolidation.
 
-- automatic deletion or duplicate selection;
-- replacing duplicates with hard links;
-- persistent filesystem indexing/database services;
-- background monitoring;
-- cloud synchronization;
-- heavyweight desktop GUI frameworks.
+### v0.1.x — maintenance
 
-Future work should preserve the read-only-first philosophy unless safety and recovery semantics are designed explicitly.
+- [#4 — Exclude operating-system recycle/trash directories by default](https://github.com/fsilverio-dev/dupefind/issues/4): files already moved to `$RECYCLE.BIN` are not part of the user's active filesystem and should not consume duplicate-scan/hash time or distort reclaimable-space results. The scanner should skip the recycle tree during traversal by default, with an explicit advanced override if intentional trash inspection is ever needed.
 
-## Roadmap
-
-The roadmap expands DupeFind from duplicate-file inspection into broader filesystem cleanup while keeping **inspection and planning as the default behavior**. Any state-changing operation must be explicit, conflict-safe, and narrowly scoped.
+The observed Windows `$RECYCLE.BIN` case is the immediate target. Equivalent OS trash locations should only be added where their semantics are well-defined; ordinary folders named `trash` or `recycle` must never be guessed/excluded.
 
 ### v0.2 — directory intelligence
 
-- [#1 — Find and safely remove empty directories](https://github.com/fsilverio-dev/dupefind/issues/1): detect leaf-empty and recursively empty directory trees. Read-only reporting remains the default; optional removal must use empty-directory-only primitives, explicit confirmation, and never recursive file deletion.
-- [#2 — Detect duplicate directory trees and preview folder consolidation](https://github.com/fsilverio-dev/dupefind/issues/2): identify entire duplicate folder trees using deterministic content signatures, then generate non-destructive consolidation/merge previews for partially overlapping directories.
+- [#1 — Detect and report empty directory trees](https://github.com/fsilverio-dev/dupefind/issues/1): identify leaf-empty and recursively empty directory structures and report/reveal them without deleting anything.
+- [#2 — Detect and report duplicate directory trees](https://github.com/fsilverio-dev/dupefind/issues/2): identify entire exact duplicate folder trees using deterministic structure/content signatures and present them like higher-level duplicate groups.
 
-The v0.2 goal is to answer higher-level questions such as **“which folders are empty?”**, **“which entire folders are copies?”**, and **“what would a safe consolidation look like?”** before introducing general file movement.
+v0.2 follows the same product contract as v0.1: **find, verify, report, reveal — never mutate.** It broadens DupeFind from file intelligence to filesystem-structure intelligence.
 
-### v0.3 — reorganization planner
+### v0.3 — safe organization and consolidation
 
-- [#3 — Build a rule-based filesystem reorganization planner](https://github.com/fsilverio-dev/dupefind/issues/3): generate a proposed destination tree using configurable date and file-type rules, with explicit conflict detection and an exportable operation manifest.
+- [#5 — Safety-first plan/review/apply operations framework](https://github.com/fsilverio-dev/dupefind/issues/5): establish dry-run plans, physical-volume identity, stale-state revalidation, no-overwrite rules, protected paths, symlink containment, interruption safety, audit/rollback journals, hard-link awareness, and cross-volume copy verification before mutation features are allowed.
+- [#3 — Rule-based filesystem reorganization planner and controlled apply workflow](https://github.com/fsilverio-dev/dupefind/issues/3): organize by configurable date/type rules using a reviewable manifest before any move is applied.
+- [#6 — Safely consolidate duplicate or overlapping directory trees](https://github.com/fsilverio-dev/dupefind/issues/6): build on v0.2 directory detection to classify redundant, unique, and conflicting content before any folder merge.
 
-A representative policy could organize files into date buckets and deterministic categories such as documents/text, images, audio, video, archives, applications/installers, code/projects, and other. Planning mode must perform zero filesystem mutations. Any later apply mode should require explicit opt-in, no-overwrite guarantees, a completed-operation manifest, and rollback information.
+A representative organization policy could group files into date buckets and categories such as documents/text, images, audio, video, archives, applications/installers, code/projects, and other. Planning remains read-only; state-changing apply modes are explicit and gated behind the v0.3 safety framework.
+
+## Scope and non-goals
+
+DupeFind is not intended to become an opaque automated cleanup engine. Features should preserve transparent evidence and user control.
+
+Not part of the v0.1/v0.2 inspection line:
+
+- automatic duplicate deletion;
+- automatic folder deletion;
+- silent folder merging;
+- automatic file movement;
+- replacing duplicates with hard links;
+- background cleanup services.
 
 ## Project status
 
 **v0.1.0 foundation — ready.**
 
-The core workflow has been validated with synthetic tests, cross-platform CI, package builds, and a real multi-hundred-gigabyte SSD scan. The project is suitable as a stable foundation for future incremental releases.
+The core workflow has been validated with synthetic tests, cross-platform CI, package builds, and a real multi-hundred-gigabyte SSD scan. Maintenance issue #4 is planned for the v0.1.x line; v0.2 and v0.3 are explicitly scoped above.
 
 See [CHANGELOG.md](CHANGELOG.md) for release history and [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance.
 
