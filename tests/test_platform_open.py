@@ -31,13 +31,9 @@ class PlatformOpenTests(unittest.TestCase):
             open_containing_folder(path)
         launch.assert_called_once_with(["explorer.exe", "/select,C:\\files\\example.txt"])
 
-    def test_macos_and_linux_use_platform_file_manager(self):
+    def test_linux_opens_containing_folder_with_xdg_open(self):
         folder = HostNeutralPath(PurePosixPath("/files"))
         path = HostNeutralPath(PurePosixPath("/files/example.txt"), folder)
-        with patch("dupefind.platform_open.sys.platform", "darwin"), patch(
-                "dupefind.platform_open.subprocess.Popen") as launch:
-            open_containing_folder(path)
-        launch.assert_called_once_with(["open", "-R", "/files/example.txt"])
         with patch("dupefind.platform_open.sys.platform", "linux"), patch(
                 "dupefind.platform_open.subprocess.Popen") as launch:
             open_containing_folder(path)

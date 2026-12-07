@@ -3,7 +3,7 @@
 All notable changes to DupeFind are documented here. The project follows
 semantic versioning for public releases.
 
-## 0.2.0 — 2026-08-26
+## 0.2.0
 
 ### Added
 
@@ -24,10 +24,22 @@ semantic versioning for public releases.
 - TXT and terminal reports separate file-level and directory-level reclaimable
   storage to avoid misleading double counting.
 
+### Fixed
+
+- Report the package version consistently in release metadata and `dupefind --version`.
+- Keep the current selection when an interactive group or file number is invalid.
+- Fail when the scan root is inaccessible and skip Windows junctions on Python 3.11.
+
+### Compatibility
+
+- DupeFind supports Linux and Windows with Python 3.11 or later. The release
+  test matrix covers Python 3.11–3.15.
+
 ### Safety
 
 - v0.2 remains inspection-only: find, verify, report, and reveal—never mutate.
-- No empty directory, duplicate tree, scanned file, or timestamp is changed.
+- Scans leave contents and modification times intact. Reads may update access
+  times. Reports and exports use exclusive creation.
 
 ## 0.1.0 — 2026-08-25
 

@@ -58,7 +58,5 @@ class ScannerTests(unittest.TestCase):
         with patch("dupefind.scanner.sys.platform", "linux"):
             self.assertIsNone(creation_time(MetadataWithoutBirthTime()))
             self.assertEqual(creation_time(MetadataWithBirthTime()), 11.0)
-        with patch("dupefind.scanner.sys.platform", "darwin"):
-            self.assertEqual(creation_time(MetadataWithBirthTime()), 11.0)
         with patch("dupefind.scanner.sys.platform", "win32"):
             self.assertEqual(creation_time(MetadataWithBirthTime()), 10.0)

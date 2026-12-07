@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -50,14 +51,6 @@ def _is_system_trash(name: str, include_trash: bool) -> bool:
     return not include_trash and sys.platform == "win32" and name.casefold() == "$recycle.bin"
 
 
-def _is_directory_link(entry: os.DirEntry, path: Path) -> bool:
-    """Do not traverse symlinks or Windows junction/reparse-point directories."""
-    if entry.is_symlink():
-        return True
-    is_junction = getattr(path, "is_junction", None)
-    return sys.platform == "win32" and is_junction is not None and is_junction()
-
-
 def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                on_error: ErrorHandler | None = None,
                on_progress: ProgressHandler | None = None,
@@ -91,7 +84,7 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                     # a short (8.3) ancestor while the root retains it.
                     path = directory / entry.name
                     try:
-                        if _is_directory_link(entry, path):
+                        if entry.is_symlink():
                             node.has_special_or_excluded_child = True
                             continue
                         if entry.is_dir(follow_symlinks=False):
@@ -99,6 +92,13 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                                 node.has_special_or_excluded_child = True
                                 continue
                             metadata = entry.stat(follow_symlinks=False)
+                            # Path.is_junction is unavailable on Python 3.11.
+                            # A Windows mount-point reparse tag identifies junctions.
+                            if getattr(metadata, "st_reparse_tag", None) == getattr(
+                                stat, "IO_REPARSE_TAG_MOUNT_POINT", 0xA0000003
+                            ):
+                                node.has_special_or_excluded_child = True
+                                continue
                             child = _DirectoryNode(DirectoryEntry(
                                 path=path.absolute(), depth=node.entry.depth + 1,
                                 created=creation_time(metadata), modified=metadata.st_mtime,
@@ -129,9 +129,10 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                         if on_error:
                             on_error(path, error)
         except OSError as error:
+            if node.parent is None:
+                raise
             node.accessible = False
-            if node.parent is not None:
-                node.parent.has_special_or_excluded_child = True
+            node.parent.has_special_or_excluded_child = True
             if on_error:
                 on_error(directory, error)
     for node in sorted(nodes, key=lambda item: item.entry.depth, reverse=True):

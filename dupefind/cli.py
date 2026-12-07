@@ -7,6 +7,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from . import __version__
 from .duplicates import find_duplicates, sort_groups
 from .directory_analysis import analyze_directory_duplicates
 from .directory_models import EmptyDirectoryRecord
@@ -29,7 +30,8 @@ Q            Quit interactive mode"""
 
 
 def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description="Find duplicate files without modifying them.")
+    result = argparse.ArgumentParser(description="Find duplicate files and directory trees without modifying them.")
+    result.add_argument("--version", action="version", version=f"dupefind {__version__}")
     result.add_argument("directory", type=Path)
     result.add_argument("--min-size", default="0B", help="minimum file size, e.g. 10MB")
     result.add_argument("--exclude", nargs="+", default=[], metavar="DIRECTORY")
@@ -85,14 +87,16 @@ def interactive_groups(groups, *, empty_directories: list[EmptyDirectoryRecord] 
                 open_folder(empty.path)
                 print("Opened empty directory.", file=stream)
             elif action == "G" and value:
-                group_index = int(value[0]) - 1
-                if not 0 <= group_index < len(groups):
+                index = int(value[0]) - 1
+                if not 0 <= index < len(groups):
                     raise ValueError("group number is out of range")
+                group_index = index
                 file_index = 0
             elif action == "F" and value:
-                file_index = int(value[0]) - 1
-                if not 0 <= file_index < len(groups[group_index].files):
+                index = int(value[0]) - 1
+                if group is None or not 0 <= index < len(group.files):
                     raise ValueError("file number is out of range")
+                file_index = index
             elif action == "O" and selected:
                 open_containing_folder(selected.path)
                 print("Opened containing folder.", file=stream)
