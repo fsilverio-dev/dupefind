@@ -17,17 +17,18 @@ GB of candidates, and found 416 duplicate groups / 1,494 duplicate files.
 
 ## Read-only safety model
 
-DupeFind may scan, inspect, hash, classify, create a new requested report or
-export, and open a folder you explicitly select. It never deletes, moves,
-renames, overwrites, merges, hard-links, removes directories, or changes
-timestamps on scanned files or directories. Existing report/export destinations
-are refused rather than overwritten.
+DupeFind reads scanned content and creates reports and exports with exclusive
+creation. Put outputs outside the scanned tree to preserve its directory entries
+and modification times. The operating system may update access times as files
+are read. Interactive mode opens folders only when explicitly requested.
 
-Directory links and junctions are not followed. On Windows, `$RECYCLE.BIN` is
-excluded before traversal and hashing by default, including case variants. This
-is deliberately narrow: ordinary `trash`, `recycle`, `deleted`, and `old`
-directories remain in scope. Use `--include-trash` only for intentional
-recycle-bin inspection.
+Symlinks and Windows junctions encountered below the explicitly selected scan
+root are skipped. Inaccessible descendants produce warnings and make containing
+trees ineligible for exact matches. An inaccessible scan root fails the scan.
+
+On Windows, discovery skips child directories named `$RECYCLE.BIN` before hashing,
+including case variants. Ordinary `trash`, `recycle`, `deleted`, and `old` directories
+remain in scope. Use `--include-trash` for intentional recycle-bin inspection.
 
 ## Features
 
@@ -40,16 +41,19 @@ recycle-bin inspection.
 - Automatic TXT reports, optional CSV/JSON file-duplicate exports, sorting and
   minimum-size/exclusion filters.
 - Throttled terminal progress, monotonic phase timing, and explicit
-  Finder/Explorer/file-manager reveal actions.
+  file-manager reveal actions on Linux and Windows.
 
 ## Quick start
 
-Requires **Python 3.9+**.
+Requires **Python 3.11 or later**.
 
 ```bash
 git clone https://github.com/fsilverio-dev/dupefind.git
 cd dupefind
+python -m venv .venv
+# Activate with source .venv/bin/activate on POSIX or .venv\Scripts\Activate.ps1 in PowerShell.
 python -m pip install .
+dupefind --version
 ```
 
 ```powershell
@@ -58,7 +62,7 @@ dupefind E:\ --min-size 10MB --interactive
 ```
 
 ```bash
-# Linux / macOS
+# Linux
 dupefind /mnt/storage --interactive
 ```
 
@@ -83,7 +87,9 @@ sorted child entries. File entries include their internal name, size, and
 verified content hash; directory entries include their child name and digest.
 Thus parent directory names may differ, while internal names, paths, contents,
 and empty-directory structure must match. Full hashes already confirmed by the
-file pipeline are reused; remaining files are hashed only when needed.
+file pipeline are reused. Exact directory analysis includes files below the
+file-level minimum size. Trees containing only empty directories appear in the
+empty-directory inventory.
 
 ## Progress, timing, reports, and exports
 
@@ -113,6 +119,10 @@ separately, because combining them would double-count files inside duplicate
 directory trees. `--csv PATH` and `--json PATH` retain their file-duplicate
 export schema.
 
+Reclaimable space is a logical estimate. Hard links, filesystem storage sharing,
+and overlapping directory groups can change how much space would be freed.
+Import CSV exports as text when filenames may contain spreadsheet formulas.
+
 ## Interactive mode
 
 Use `--interactive` after a scan:
@@ -127,17 +137,16 @@ H / ?        Show this help
 Q            Quit interactive mode
 ```
 
-`O` selects a file in Windows Explorer, reveals it in Finder on macOS, or opens
-its containing directory with `xdg-open` on Linux. `A` deduplicates folders and
+`O` selects a file in Windows Explorer or opens its containing directory with
+`xdg-open` on Linux. `A` deduplicates folders and
 asks before opening more than ten. These are explicit inspection actions only.
 
 ## Platform support
 
 | Platform | Core scanning | Interactive reveal/open | CI coverage |
 | --- | --- | --- | --- |
-| Windows | Yes | Explorer | Windows + Python 3.12 |
-| Linux | Yes | `xdg-open` | Ubuntu + Python 3.9–3.12 |
-| macOS | Supported | Finder | Not currently in CI |
+| Windows | Yes | Explorer | Windows + Python 3.11–3.15 |
+| Linux | Yes | `xdg-open` | Ubuntu + Python 3.11–3.15 |
 
 ## Architecture
 
@@ -162,11 +171,11 @@ separate. Progress uses callbacks so the core remains reusable and testable.
 
 ```bash
 python -m unittest discover -s tests -v
-python -m pip wheel . --no-deps --wheel-dir dist
+python -m build
 ```
 
-GitHub Actions covers Ubuntu/Python 3.9–3.12 and Windows/Python 3.12. The
-standard-library tests cover file-detection regressions, reports, timing,
+The GitHub Actions matrix covers Ubuntu and Windows with Python 3.11–3.15.
+The standard-library tests cover file-detection regressions, reports, timing,
 platform helpers, recycle-bin exclusion, empty directories, inaccessible
 branches, links, exact trees, Unicode paths, nested suppression, and read-only
 behavior.
@@ -199,7 +208,7 @@ replace duplicates with links.
 
 ## Project status
 
-**v0.2.0 — pre-release.** No v0.2.0 tag or GitHub Release has been created.
+**v0.2.0** is the first stable release of the read-only CLI.
 See [CHANGELOG.md](CHANGELOG.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## AI-assisted development

@@ -23,12 +23,14 @@ when they preserve that focus.
 ```bash
 git clone https://github.com/fsilverio-dev/dupefind.git
 cd dupefind
-python -m pip install .
+python -m venv .venv
+# Activate the virtual environment before installing.
+python -m pip install build
 python -m unittest discover -s tests -v
-python -m pip wheel . --no-deps --wheel-dir dist
+python -m build
 ```
 
-Use synthetic temporary fixtures. Test filesystem changes must remain limited
+Install the built wheel into a fresh virtual environment and run `dupefind --help` and `dupefind --version` from outside the checkout. Use synthetic temporary fixtures. Test filesystem changes must remain limited
 to explicitly requested new reports or exports; new features must not delete,
 move, rename, overwrite, link, or remove scanned content. Directory links and
 junctions must not be followed by default.
