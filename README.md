@@ -191,8 +191,8 @@ The release boundaries are deliberate:
   report, reveal—never mutate.
 - **v0.3 — file-type filters and controlled filesystem operations.** Add
   scan filters for video, audio, images, documents, and other common file types,
-  plus custom extensions such as `.mp4`. Filters will narrow which files enter
-  duplicate matching before hashing. Controlled operations will require a
+  plus custom extensions such as `.mp4` and `.exe`. Filters will narrow which
+  files enter duplicate matching before hashing. Controlled operations will require a
   separate safety framework for planning, revalidation, audit, recovery, and
   explicit approval.
 
