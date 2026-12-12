@@ -189,8 +189,12 @@ The release boundaries are deliberate:
 - **v0.2 — read-only directory intelligence.** This release broadens inspection
   to empty directories and exact duplicate trees while keeping find, verify,
   report, reveal—never mutate.
-- **v0.3 — controlled filesystem operations.** Only after a separate safety
-  framework for planning, revalidation, audit, recovery, and explicit approval.
+- **v0.3 — file-type filters and controlled filesystem operations.** Add
+  scan filters for video, audio, images, documents, and other common file types,
+  plus custom extensions such as `.mp4`. Filters will narrow which files enter
+  duplicate matching before hashing. Controlled operations will require a
+  separate safety framework for planning, revalidation, audit, recovery, and
+  explicit approval.
 
 The Windows [$RECYCLE.BIN maintenance issue](https://github.com/fsilverio-dev/dupefind/issues/4)
 is implemented in v0.2, with its history retained as a narrowly scoped
