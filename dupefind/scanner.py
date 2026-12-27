@@ -52,6 +52,7 @@ def _is_system_trash(name: str, include_trash: bool) -> bool:
 
 
 def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
+               suffixes: Iterable[str] = (),
                on_error: ErrorHandler | None = None,
                on_progress: ProgressHandler | None = None,
                include_trash: bool = False,
@@ -65,6 +66,7 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
     if not root.is_dir():
         raise NotADirectoryError(f"Not a directory: {root}")
     excluded_names = {_name_key(name) for name in excluded}
+    candidate_suffixes = tuple(suffix.casefold() for suffix in suffixes)
     records: list[FileRecord] = []
     discovered_bytes = 0
     root_metadata = root.stat()
@@ -118,7 +120,8 @@ def scan_files(root: Path, *, min_size: int = 0, excluded: Iterable[str] = (),
                         )
                         if all_records is not None:
                             all_records.append(record)
-                        if metadata.st_size >= min_size:
+                        matches_suffix = not candidate_suffixes or entry.name.casefold().endswith(candidate_suffixes)
+                        if matches_suffix and record.size >= min_size:
                             discovered_bytes += metadata.st_size
                             records.append(record)
                             if on_progress:

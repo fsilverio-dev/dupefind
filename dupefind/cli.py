@@ -28,12 +28,33 @@ E <number>   Open an empty directory
 H / ?        Show this help
 Q            Quit interactive mode"""
 
+CATEGORY_SUFFIXES = {
+    "images": (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".svg"),
+    "video": (".mp4", ".mkv", ".mov", ".avi", ".webm", ".m4v", ".wmv", ".mpeg", ".mpg"),
+    "audio": (".mp3", ".wav", ".flac", ".aac", ".m4a", ".ogg", ".opus", ".wma"),
+    "documents": (".pdf", ".txt", ".md", ".rtf", ".doc", ".docx", ".odt", ".csv",
+                  ".xls", ".xlsx", ".ods", ".ppt", ".pptx", ".odp"),
+    "archives": (".zip", ".tar", ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".7z", ".rar", ".gz", ".bz2", ".xz"),
+}
+
+
+def extension_suffix(value: str) -> str:
+    extension = value.removeprefix(".")
+    if not all(part and part.replace("-", "").replace("_", "").isalnum()
+               for part in extension.split(".")):
+        raise argparse.ArgumentTypeError("expected an extension such as jpg, .jpg, or tar.gz")
+    return "." + extension
+
 
 def parser() -> argparse.ArgumentParser:
     result = argparse.ArgumentParser(description="Find duplicate files and directory trees without modifying them.")
     result.add_argument("--version", action="version", version=f"dupefind {__version__}")
     result.add_argument("directory", type=Path)
     result.add_argument("--min-size", default="0B", help="minimum file size, e.g. 10MB")
+    result.add_argument("--category", action="append", default=[], type=str.casefold,
+                        choices=CATEGORY_SUFFIXES, help="include a file category (repeatable)")
+    result.add_argument("--extension", action="append", default=[], type=extension_suffix,
+                        help="include a case-insensitive filename suffix, e.g. .jpg (repeatable)")
     result.add_argument("--exclude", nargs="+", default=[], metavar="DIRECTORY")
     result.add_argument("--sort", choices=("wasted", "size", "created", "modified"), default="wasted")
     order = result.add_mutually_exclusive_group()
@@ -117,6 +138,9 @@ def main(argv: list[str] | None = None) -> int:
         minimum = parse_size(args.min_size)
     except ValueError as error:
         parser().error(str(error))
+    suffixes = set(args.extension)
+    for category in args.category:
+        suffixes.update(CATEGORY_SUFFIXES[category])
     def error(path: Path, exc: OSError) -> None:
         print(f"Warning: cannot access {path}: {exc}", file=sys.stderr)
     started_at = datetime.now()
@@ -129,7 +153,7 @@ def main(argv: list[str] | None = None) -> int:
     directory_entries = []
     empty_directories = []
     try:
-        records = scan_files(args.directory, min_size=minimum, excluded=args.exclude,
+        records = scan_files(args.directory, min_size=minimum, excluded=args.exclude, suffixes=suffixes,
                              on_error=error, on_progress=progress_callback,
                              include_trash=args.include_trash,
                              all_records=all_records if not args.no_directory_duplicates else None,
