@@ -156,7 +156,8 @@ class TerminalPrivacyTests(unittest.TestCase):
             self.report.symlink_to(target)
         except OSError as exc:
             self.skipTest(f"File symlinks unavailable: {exc}")
+        original_link = self.report.readlink()
         result = self.invoke("--terminal-privacy", "--report", str(self.report))
         self.assertEqual(result.returncode, 2)
-        self.assertEqual(self.report.readlink(), target)
+        self.assertEqual(self.report.readlink(), original_link)
         self.assertFalse(target.exists())
