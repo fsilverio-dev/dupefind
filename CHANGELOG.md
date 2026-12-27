@@ -3,6 +3,13 @@
 All notable changes to DupeFind are documented here. The project follows
 semantic versioning for public releases.
 
+## Unreleased
+
+### Added
+
+- Use [`--terminal-privacy`](README.md#terminal-privacy) with an explicit TXT
+  report to keep sensitive paths out of terminal output ([#10](https://github.com/fsilverio-dev/dupefind/issues/10)).
+
 ## 0.2.0
 
 ### Added

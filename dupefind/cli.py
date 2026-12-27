@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import datetime
+from itertools import takewhile
 from pathlib import Path
 
 from . import __version__
@@ -46,8 +47,20 @@ def extension_suffix(value: str) -> str:
     return "." + extension
 
 
-def parser() -> argparse.ArgumentParser:
-    result = argparse.ArgumentParser(description="Find duplicate files and directory trees without modifying them.")
+PRIVACY_FLAG = "--terminal-privacy"
+
+
+class PrivacyArgumentParser(argparse.ArgumentParser):
+    def __init__(self, **kwargs):
+        super().__init__(prog="dupefind", **kwargs)
+
+    def error(self, message: str) -> None:
+        self.exit(2, "Error: invalid arguments. See --help for usage.\n")
+
+
+def parser(*, private: bool = False) -> argparse.ArgumentParser:
+    parser_type = PrivacyArgumentParser if private else argparse.ArgumentParser
+    result = parser_type(description="Find duplicate files and directory trees without modifying them.")
     result.add_argument("--version", action="version", version=f"dupefind {__version__}")
     result.add_argument("directory", type=Path)
     result.add_argument("--min-size", default="0B", help="minimum file size, e.g. 10MB")
@@ -65,6 +78,8 @@ def parser() -> argparse.ArgumentParser:
     reports = result.add_mutually_exclusive_group()
     reports.add_argument("--report", type=Path, metavar="PATH", help="write the complete TXT report to PATH")
     reports.add_argument("--no-report", action="store_true", help="do not create a TXT report")
+    result.add_argument(PRIVACY_FLAG, action="store_true",
+                        help="show only scan totals and timings on the terminal, with details in --report")
     result.add_argument("--full-output", action="store_true", help="print every duplicate group to the terminal")
     result.add_argument("--interactive", action="store_true", help="interactively open duplicate-file folders")
     result.add_argument("--no-progress", action="store_true", help="disable terminal scan progress")
@@ -133,21 +148,78 @@ def interactive_groups(groups, *, empty_directories: list[EmptyDirectoryRecord] 
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
+    # argparse can echo raw values before parsing finishes, including when
+    # the privacy option is abbreviated or itself has an invalid value.
+    options = takewhile(lambda value: value != "--", argv)
+    private = any(value.startswith("--t") and PRIVACY_FLAG.startswith(value.partition("=")[0])
+                  for value in options)
+    args = parser(private=private).parse_args(argv)
+    try:
+        return run_scan(args)
+    except (Exception, KeyboardInterrupt):
+        if not args.terminal_privacy:
+            raise
+        print("Error: scan or reporting failed.", file=sys.stderr)
+        return 2
+
+
+def private_report_path(root: Path, report: Path) -> Path:
+    parent = report.parent.resolve(strict=True)
+    if any(root.samefile(ancestor) for ancestor in (parent, *parent.parents)):
+        raise ValueError("The TXT report must be outside the scan directory.")
+    if not parent.is_dir():
+        raise NotADirectoryError()
+    return parent / report.name
+
+
+def run_scan(args: argparse.Namespace) -> int:
+    private = args.terminal_privacy
+    if private:
+        if args.interactive or args.full_output or args.csv or args.json:
+            print("Error: terminal privacy is incompatible with --interactive, --full-output, --csv and --json.",
+                  file=sys.stderr)
+            return 2
+        if args.report is None or args.report.suffix.casefold() != ".txt" or (
+            sys.platform == "win32" and ":" in args.report.name
+        ):
+            print("Error: terminal privacy requires an explicit --report ending in .txt.", file=sys.stderr)
+            return 2
+        try:
+            args.directory = args.directory.expanduser().resolve(strict=True)
+        except (OSError, RuntimeError, ValueError):
+            print("Error: cannot resolve the scan directory.", file=sys.stderr)
+            return 2
+        try:
+            args.report = private_report_path(args.directory, args.report.expanduser())
+        except ValueError:
+            print("Error: the TXT report must be outside the scan directory.", file=sys.stderr)
+            return 2
+        except (OSError, RuntimeError):
+            print("Error: cannot access the TXT report directory.", file=sys.stderr)
+            return 2
     try:
         minimum = parse_size(args.min_size)
-    except ValueError as error:
-        parser().error(str(error))
+    except ValueError as exc:
+        if private:
+            print("Error: invalid minimum file size.", file=sys.stderr)
+            return 2
+        parser().error(str(exc))
     suffixes = set(args.extension)
     for category in args.category:
         suffixes.update(CATEGORY_SUFFIXES[category])
+    warnings: list[tuple[Path, OSError]] = []
+
     def error(path: Path, exc: OSError) -> None:
-        print(f"Warning: cannot access {path}: {exc}", file=sys.stderr)
+        if private:
+            warnings.append((path, exc))
+        else:
+            print(f"Warning: cannot access {path}: {exc}", file=sys.stderr)
     started_at = datetime.now()
     timer = ScanTimer()
     timer.start()
     progress = TerminalProgress(sys.stdout, enabled=False if args.no_progress else None)
-    progress.start(args.directory)
+    progress.start(None if private else args.directory)
     progress_callback = progress.update if progress.enabled else None
     all_records = []
     directory_entries = []
@@ -175,7 +247,7 @@ def main(argv: list[str] | None = None) -> int:
                                                             on_error=error, on_progress=progress_callback)
     except (OSError, ValueError) as exc:
         progress.finish()
-        print(f"Error: {exc}", file=sys.stderr)
+        print("Error: scan failed." if private else f"Error: {exc}", file=sys.stderr)
         return 2
     progress.finish()
     timings = timer.finish()
@@ -183,22 +255,32 @@ def main(argv: list[str] | None = None) -> int:
     report_path = None if args.no_report else (args.report or default_report_path())
     try:
         if report_path:
+            if private:
+                report_path = private_report_path(args.directory, report_path)
             write_text_report(report_path, groups, len(records), data_scanned,
                               args.directory, started_at, timings=timings,
                               empty_directories=[] if args.no_empty_dirs else empty_directories,
-                              directory_groups=directory_groups)
+                              directory_groups=directory_groups, warnings=warnings)
         if args.csv:
             write_csv(args.csv, groups)
         if args.json:
             write_json(args.json, groups)
     except OSError as exc:
-        print(f"Error: cannot create report: {exc}", file=sys.stderr)
+        if not private:
+            message = f"Error: cannot create report: {exc}"
+        elif isinstance(exc, FileExistsError):
+            message = "Error: the TXT report destination already exists."
+        else:
+            message = "Error: cannot create or write the TXT report."
+        print(message, file=sys.stderr)
         return 2
     print_report(groups, len(records), data_scanned, sys.stdout,
                  max_groups=None if args.full_output else 10, report_path=report_path,
                  timings=timings,
                  empty_directories=[] if args.no_empty_dirs else empty_directories,
-                 directory_groups=directory_groups)
+                 directory_groups=directory_groups, summary_only=private)
+    if private:
+        print(f"Scan warnings:             {len(warnings):,}")
     if args.interactive:
         interactive_groups(groups, empty_directories=[] if args.no_empty_dirs else empty_directories)
     return 0

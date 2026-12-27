@@ -27,12 +27,15 @@ class TerminalProgress:
         self._started = False
         self._started_at = 0.0
 
-    def start(self, root: Path) -> None:
+    def start(self, root: Path | None) -> None:
         if not self.enabled:
             return
         self._started = True
         self._started_at = time.perf_counter()
-        print(f"DupeFind - scanning {root.absolute()}\n", file=self.stream)
+        heading = "DupeFind - scanning"
+        if root is not None:
+            heading += f" {root.absolute()}"
+        print(heading + "\n", file=self.stream)
         self._render(force=True)
 
     def update(self, event: str, **details: int) -> None:
