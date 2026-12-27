@@ -74,6 +74,33 @@ Useful v0.2 controls:
 --no-directory-duplicates    Skip exact duplicate-tree analysis
 ```
 
+## Filter duplicate-file candidates
+
+```bash
+dupefind /mnt/storage --category images --category video --extension .log --extension tar.gz --min-size 1KB
+```
+
+Repeat `--category` and `--extension` to include files that match any selected
+suffix. Each candidate must also meet `--min-size`. Matching uses the end of
+the filename, ignoring case, and is based on the name alone. Custom extensions
+can start with a dot and can contain multiple dot-separated parts. Each part uses
+letters, digits, hyphens, or underscores and must contain a letter or digit.
+Unknown suffixes can be selected with `--extension`. With neither filter,
+files of every type are eligible, including extensionless files.
+
+| Category | Filename suffixes |
+| --- | --- |
+| `images` | `.jpg`, `.jpeg`, `.png`, `.gif`, `.webp`, `.bmp`, `.tif`, `.tiff`, `.heic`, `.svg` |
+| `video` | `.mp4`, `.mkv`, `.mov`, `.avi`, `.webm`, `.m4v`, `.wmv`, `.mpeg`, `.mpg` |
+| `audio` | `.mp3`, `.wav`, `.flac`, `.aac`, `.m4a`, `.ogg`, `.opus`, `.wma` |
+| `documents` | `.pdf`, `.txt`, `.md`, `.rtf`, `.doc`, `.docx`, `.odt`, `.csv`, `.xls`, `.xlsx`, `.ods`, `.ppt`, `.pptx`, `.odp` |
+| `archives` | `.zip`, `.tar`, `.tar.gz`, `.tar.bz2`, `.tar.xz`, `.tgz`, `.7z`, `.rar`, `.gz`, `.bz2`, `.xz` |
+
+The directory inventory still includes files excluded from duplicate-file
+matching. The separate exact duplicate-tree pass may hash those files.
+Use `--no-directory-duplicates` to skip that pass. Empty-directory detection
+still considers all files in scanned directories.
+
 ## How matching and directory analysis work
 
 Duplicate-file identity is content only:
