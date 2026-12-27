@@ -150,6 +150,26 @@ Reclaimable space is a logical estimate. Hard links, filesystem storage sharing,
 and overlapping directory groups can change how much space would be freed.
 Import CSV exports as text when filenames may contain spreadsheet formulas.
 
+## Terminal privacy
+
+```sh
+dupefind photos --terminal-privacy --report scan-details.txt
+```
+
+Run this command from the parent of `photos`. Choose a new `.txt` file in an
+existing directory outside the scan root. DupeFind resolves directory aliases
+and symlinks when checking the destination and creates the report exclusively.
+
+With `--terminal-privacy`, progress, totals, warning counts, and timings are
+path-free on both output streams, including when redirected. A successful
+scan writes duplicate-file, duplicate-directory, empty-directory, and
+per-path warning details to the report. **The TXT report contains sensitive
+paths.** Keep it in a location with appropriate access permissions. Shell
+history and process arguments can still contain paths you typed.
+
+File filters work with privacy mode. Use `--report` as shown above. The mode
+rejects `--no-report`, `--interactive`, `--full-output`, `--csv`, and `--json`.
+
 ## Interactive mode
 
 Use `--interactive` after a scan:
@@ -219,9 +239,9 @@ The release boundaries are deliberate:
 - **v0.3 — file-type filters and controlled filesystem operations.** Add
   scan filters for video, audio, images, documents, and other common file types,
   plus custom extensions such as `.mp4` and `.exe`. Filters will narrow which
-  files enter duplicate matching before hashing. Add an opt-in privacy mode
-  that keeps filenames, paths, and per-file errors in an explicitly saved
-  local report and shows only aggregate counts in the terminal.
+  files enter duplicate matching before hashing. Use
+  [terminal privacy](#terminal-privacy) to keep filenames, paths, and per-path
+  warnings in an explicitly saved local report.
   Controlled cleanup will use a local report to plan and revalidate actions,
   with explicit approval and an audit and recovery workflow. An age-based
   policy can keep the oldest copy and any copies tied for oldest. If an

@@ -171,13 +171,16 @@ def print_report(groups: list[DuplicateGroup], files_scanned: int, data_scanned:
                  stream: TextIO, *, max_groups: int | None = None,
                  report_path: Path | None = None, timings: ScanTimings | None = None,
                  empty_directories: Iterable[EmptyDirectoryRecord] = (),
-                 directory_groups: Iterable[DuplicateDirectoryGroup] = ()) -> None:
+                 directory_groups: Iterable[DuplicateDirectoryGroup] = (),
+                 summary_only: bool = False) -> None:
     """Render the terminal view using the same summary/group formatter as TXT reports."""
     empty_directories, directory_groups = list(empty_directories), list(directory_groups)
     _write_summary(groups, files_scanned, data_scanned, stream,
                    empty_directories=empty_directories, directory_groups=directory_groups)
     if timings is not None:
         _write_timing(timings, stream)
+    if summary_only:
+        return
     visible = groups if max_groups is None else groups[:max_groups]
     for number, group in enumerate(visible, 1):
         _write_group(number, group, stream)
@@ -200,7 +203,8 @@ def write_text_report(path: Path, groups: list[DuplicateGroup], files_scanned: i
                       started_at: datetime, completed_at: datetime | None = None,
                       timings: ScanTimings | None = None,
                       empty_directories: Iterable[EmptyDirectoryRecord] = (),
-                      directory_groups: Iterable[DuplicateDirectoryGroup] = ()) -> None:
+                      directory_groups: Iterable[DuplicateDirectoryGroup] = (),
+                      warnings: Iterable[tuple[Path, OSError]] = ()) -> None:
     """Create a complete, non-overwriting human-readable scan report."""
     completed_at = completed_at or datetime.now()
     with path.open("x", encoding="utf-8") as handle:
@@ -221,6 +225,12 @@ def write_text_report(path: Path, groups: list[DuplicateGroup], files_scanned: i
         _write_empty_directories(empty_directories, handle)
         _write_directory_groups(directory_groups, handle)
         _write_directory_summary(groups, handle)
+        warnings = list(warnings)
+        if warnings:
+            print("\n" + "=" * 60, file=handle)
+            print("SCAN WARNINGS", file=handle)
+            for warning_path, error in warnings:
+                print(f"Warning: cannot access {warning_path}: {error}", file=handle)
         duplicate_files, reclaimable = _summary(groups, files_scanned, data_scanned)
         print("\n" + "=" * 60, file=handle)
         print("CONCLUSION", file=handle)
