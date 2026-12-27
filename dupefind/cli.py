@@ -170,7 +170,14 @@ def private_report_path(root: Path, report: Path) -> Path:
         raise ValueError("The TXT report must be outside the scan directory.")
     if not parent.is_dir():
         raise NotADirectoryError()
-    return parent / report.name
+    destination = parent / report.name
+    # Windows exclusive open can follow a dangling symlink. Check the entry
+    # itself and still use exclusive creation to protect ordinary files.
+    try:
+        destination.lstat()
+    except FileNotFoundError:
+        return destination
+    raise FileExistsError()
 
 
 def run_scan(args: argparse.Namespace) -> int:
@@ -194,6 +201,9 @@ def run_scan(args: argparse.Namespace) -> int:
             args.report = private_report_path(args.directory, args.report.expanduser())
         except ValueError:
             print("Error: the TXT report must be outside the scan directory.", file=sys.stderr)
+            return 2
+        except FileExistsError:
+            print("Error: the TXT report destination already exists.", file=sys.stderr)
             return 2
         except (OSError, RuntimeError):
             print("Error: cannot access the TXT report directory.", file=sys.stderr)
